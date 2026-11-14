@@ -40,6 +40,12 @@ NAVIGATION_ICONS = {
     "Analysis History": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
     "Profile": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
 }
+LANDING_ICONS = {
+    "scoring": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
+    "semantic": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></svg>',
+    "matching": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+    "history": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+}
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SCORE_COMPONENTS = (
     ("semantic_similarity", "Semantic Similarity"),
@@ -179,6 +185,11 @@ def _navigation_icon_uri(page: str, active: bool) -> str:
     color = "#2563EB" if active else "#64748B"
     svg = NAVIGATION_ICONS[page].replace("currentColor", color)
     encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
+
+
+def _landing_icon_uri(name: str) -> str:
+    encoded = base64.b64encode(LANDING_ICONS[name].encode("utf-8")).decode("ascii")
     return f"data:image/svg+xml;base64,{encoded}"
 
 
@@ -473,48 +484,13 @@ def _render_scoring_explanations(explanations: list[tuple[str, str]]) -> None:
             st.caption(explanation)
 
 
-def _render_analysis_feedback(feedback: dict[str, Any] | None) -> None:
+def _render_analysis_feedback(feedback: Any) -> None:
     with st.container(border=True):
         st.markdown("<div class='card-heading'><h3>AI feedback</h3><p>Optional guidance generated from the completed ATS analysis.</p></div>", unsafe_allow_html=True)
-        if not isinstance(feedback, dict) or not feedback:
+        if feedback is None or feedback == "" or feedback == {} or feedback == []:
             st.markdown("<div class='analysis-empty compact'><b>AI feedback not generated</b><span>Use Generate AI feedback to request optional recommendations.</span></div>", unsafe_allow_html=True)
             return
-
-        if overall := feedback.get("overall_feedback"):
-            st.write(overall)
-        sections = (
-            ("Strengths", "strengths", ("title", "explanation")),
-            ("Missing skills", "missing_skills_feedback", ("skill", "importance", "recommendation")),
-            ("Resume improvements", "resume_improvements", ("section", "current_issue", "suggestion")),
-            ("Suggested future projects", "project_recommendations", ("project_name", "description")),
-        )
-        for heading, key, fields in sections:
-            entries = _list_value(feedback.get(key))
-            if not entries:
-                continue
-            st.markdown(f"#### {heading}")
-            for entry in entries:
-                if not isinstance(entry, dict):
-                    st.write(entry)
-                    continue
-                primary = entry.get(fields[0])
-                if primary:
-                    st.markdown(f"**{primary}**")
-                for field in fields[1:]:
-                    if entry.get(field):
-                        st.write(entry[field])
-                for evidence_key in ("supporting_evidence", "skills_demonstrated"):
-                    for evidence in _list_value(entry.get(evidence_key)):
-                        st.write(f"- {evidence}")
-        plan = feedback.get("action_plan")
-        if isinstance(plan, dict) and plan:
-            st.markdown("#### Action plan")
-            for priority in ("high_priority", "medium_priority", "long_term"):
-                actions = _list_value(plan.get(priority))
-                if actions:
-                    st.markdown(f"**{priority.replace('_', ' ').title()}**")
-                    for action in actions:
-                        st.write(f"- {action}")
+        render_feedback(feedback, show_heading=False)
 
 
 def _render_analyze_result(result: dict[str, Any]) -> None:
@@ -650,60 +626,114 @@ def _render_password_reset(auth: SupabaseAuth) -> None:
 
 
 def render_sign_in(settings: FrontendSettings) -> None:
-    _, auth_column, _ = st.columns((1, 1.15, 1))
-    with auth_column:
-        with st.container(border=True):
-            st.markdown("<div class='auth-brand'><div class='auth-logo'>AI</div><span>RESUME INTELLIGENCE</span><h1>Welcome to AI Resume ATS</h1><p>Understand how your resume aligns with each role before you apply.</p></div>", unsafe_allow_html=True)
-            auth = _auth(settings)
-            if auth is None:
-                st.error(settings.auth_configuration_error or "Authentication is not configured. Add the Supabase URL and publishable key to the local environment.")
-                return
-            if error := st.session_state.pop("oauth_error", None):
-                st.error(error)
-            google_url = f"{settings.auth_public_url}/auth/google/start?{urlencode({'return_to': settings.oauth_redirect_url})}"
-            st.markdown(_oauth_link_html(google_url), unsafe_allow_html=True)
-            st.caption("Secure sign-in through Google and Supabase. Your Google credentials are never sent to this application.")
-            st.divider()
-            login_tab, signup_tab = st.tabs(["Sign in", "Create account"])
-            with login_tab:
-                with st.form("login_form", clear_on_submit=False):
-                    email = st.text_input("Email address", key="login_email", placeholder="you@example.com")
-                    password = st.text_input("Password", type="password", key="login_password")
-                    submitted = st.form_submit_button("Sign in", type="primary", width="stretch", disabled=st.session_state.get("auth_busy", False))
-                if submitted:
-                    if not _valid_email(email): st.error("Enter a valid email address.")
-                    elif not password: st.error("Enter your password.")
-                    else:
-                        def login() -> None:
-                            st.session_state.auth_busy = True
-                            st.session_state.access_token = auth.login(email.strip(), password)
-                            st.session_state.auth_email = email.strip()
-                            if auth.display_name:
-                                st.session_state.auth_display_name = auth.display_name
-                            st.session_state.auth_busy = False
-                            st.rerun()
-                        _run_auth(login); st.session_state.auth_busy = False
-                _render_password_reset(auth)
-            with signup_tab:
-                st.caption("Use at least 8 characters and follow your project's password policy.")
-                with st.form("signup_form", clear_on_submit=False):
-                    email = st.text_input("Email address", key="signup_email", placeholder="you@example.com")
-                    password = st.text_input("Password", type="password", key="signup_password")
-                    submitted = st.form_submit_button("Create account", type="primary", width="stretch", disabled=st.session_state.get("auth_busy", False))
-                if submitted:
-                    if not _valid_email(email): st.error("Enter a valid email address.")
-                    elif len(password) < 8: st.error("Use a password with at least 8 characters.")
-                    else:
-                        def signup() -> None:
-                            st.session_state.auth_busy = True
-                            signed_in = auth.signup(email.strip(), password)
-                            st.session_state.auth_busy = False
-                            st.success("Account created. Sign in now." if signed_in else "Account created. Check your email to confirm it, then sign in.")
-                        _run_auth(signup); st.session_state.auth_busy = False
-            st.divider()
-            if st.button("Continue without an account", width="stretch"):
-                st.session_state.guest_mode = True
-                _set_page("Analyze Resume")
+    google_url = f"{settings.auth_public_url}/auth/google/start?{urlencode({'return_to': settings.oauth_redirect_url})}"
+    google_href = html.escape(google_url, quote=True)
+    logo_uri = _asset_data_uri(LOGO_PATH, "image/svg+xml")
+    feature_icons = {name: _landing_icon_uri(name) for name in LANDING_ICONS}
+
+    st.markdown(
+        f"""
+        <div class="landing-page" id="top">
+          <header class="landing-header">
+            <a class="landing-brand" href="#top">
+              <img src="{logo_uri}" alt="AI Resume ATS logo" width="42" height="42"/>
+              <span><b>AI Resume ATS</b><small>Resume Intelligence</small></span>
+            </a>
+            <nav aria-label="Public navigation">
+              <a href="#features">Features</a>
+              <a href="#how-it-works">How It Works</a>
+              <a href="#resume-tips">Resume Tips</a>
+            </nav>
+            <a class="landing-google header-action" href="{google_href}" target="_self">Continue with Google</a>
+          </header>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if settings.auth_configuration_error:
+        st.error(settings.auth_configuration_error)
+    if error := st.session_state.pop("oauth_error", None):
+        st.error(error)
+
+    st.markdown(
+        f"""
+        <main class="landing-page">
+          <section class="landing-hero" aria-labelledby="landing-title">
+            <div class="hero-copy">
+              <span class="landing-eyebrow">RESUME INTELLIGENCE FOR EVERY APPLICATION</span>
+              <h1 id="landing-title">Make Your Resume More ATS-Friendly</h1>
+              <p>Analyze your resume against a job description, understand your ATS alignment, identify missing skills and keywords, and turn the results into focused improvements.</p>
+              <a class="landing-google hero-action" href="{google_href}" target="_self">Continue with Google</a>
+              <small>First time here? Google sign-in automatically creates your account when project signups are enabled.</small>
+            </div>
+            <div class="hero-score-card" aria-label="ATS scoring model summary">
+              <div class="hero-card-heading"><span>ATS ALIGNMENT MODEL</span><b>Five-part scoring</b><small>PDF &amp; DOCX supported</small></div>
+              <div class="hero-weight"><span>Semantic Similarity</span><b>35%</b><i style="--weight:35%"></i></div>
+              <div class="hero-weight"><span>Technical Skills</span><b>25%</b><i style="--weight:25%"></i></div>
+              <div class="hero-weight"><span>Keywords</span><b>15%</b><i style="--weight:15%"></i></div>
+              <div class="hero-weight"><span>Experience Relevance</span><b>15%</b><i style="--weight:15%"></i></div>
+              <div class="hero-weight"><span>Formatting Completeness</span><b>10%</b><i style="--weight:10%"></i></div>
+            </div>
+          </section>
+
+          <section class="landing-section" id="features">
+            <div class="landing-section-heading"><span>KEY FEATURES</span><h2>Practical insight for stronger applications</h2><p>Review alignment from multiple angles without changing the deterministic scoring methodology.</p></div>
+            <div class="feature-grid">
+              <article class="landing-card"><img src="{feature_icons['scoring']}" alt="" width="24" height="24"/><h3>Comprehensive ATS Scoring</h3><p>See an overall score plus the existing five weighted component scores.</p></article>
+              <article class="landing-card"><img src="{feature_icons['semantic']}" alt="" width="24" height="24"/><h3>Semantic Resume Analysis</h3><p>Compare resume sections with the meaning and context of a target role.</p></article>
+              <article class="landing-card"><img src="{feature_icons['matching']}" alt="" width="24" height="24"/><h3>Technical Skills and Keyword Matching</h3><p>Separate matched requirements from missing skills and keywords.</p></article>
+              <article class="landing-card"><img src="{feature_icons['history']}" alt="" width="24" height="24"/><h3>Analysis History and Personalized Profile</h3><p>Return to saved analyses and keep your private developer profile current.</p></article>
+            </div>
+          </section>
+
+          <section class="landing-section landing-muted" id="how-it-works">
+            <div class="landing-section-heading"><span>HOW IT WORKS</span><h2>From resume to actionable review</h2></div>
+            <ol class="workflow-grid">
+              <li><b>1</b><div><h3>Sign in with Google</h3><p>Use one secure Google authentication flow.</p></div></li>
+              <li><b>2</b><div><h3>Upload your resume</h3><p>Select a PDF or DOCX document.</p></div></li>
+              <li><b>3</b><div><h3>Add the job description</h3><p>Provide the role requirements you want to compare.</p></div></li>
+              <li><b>4</b><div><h3>Review your scores</h3><p>Inspect the overall ATS score and component breakdown.</p></div></li>
+              <li><b>5</b><div><h3>Focus your improvements</h3><p>Review missing requirements, evidence, and improvement areas.</p></div></li>
+            </ol>
+          </section>
+
+          <section class="landing-section scoring-info" id="scoring">
+            <div class="landing-section-heading"><span>ATS SCORING</span><h2>A transparent five-component indicator</h2><p>The overall score combines the configured components and weights below.</p></div>
+            <div class="scoring-grid">
+              <article><b>35%</b><span>Semantic Similarity</span></article>
+              <article><b>25%</b><span>Technical Skills</span></article>
+              <article><b>15%</b><span>Keywords</span></article>
+              <article><b>15%</b><span>Experience Relevance</span></article>
+              <article><b>10%</b><span>Formatting Completeness</span></article>
+            </div>
+            <p class="score-disclaimer">The deterministic ATS score is an alignment indicator—not a hiring probability or a guarantee of selection.</p>
+          </section>
+
+          <section class="landing-section landing-muted" id="resume-tips">
+            <div class="landing-section-heading"><span>RESUME RESOURCES</span><h2>ATS-friendly resume fundamentals</h2></div>
+            <div class="tips-grid">
+              <article class="tips-card dos"><h3>Do</h3><ul><li>Use standard section headings.</li><li>Include relevant job-description keywords.</li><li>Use clean, readable formatting.</li><li>List skills clearly.</li><li>Quantify achievements.</li><li>Use standard fonts.</li></ul></article>
+              <article class="tips-card donts"><h3>Don't</h3><ul><li>Avoid complex tables and text boxes.</li><li>Avoid unusual fonts.</li><li>Avoid unnecessary graphics.</li><li>Don't keyword-stuff.</li><li>Avoid placing important information in headers or footers.</li></ul></article>
+            </div>
+          </section>
+
+          <section class="landing-section privacy-section" id="privacy">
+            <div class="landing-section-heading"><span>PRIVACY &amp; DATA HANDLING</span><h2>Clear boundaries around your data</h2></div>
+            <div class="privacy-grid">
+              <article><h3>Resume processing</h3><p>Your PDF or DOCX is sent to the application backend, validated, and processed in memory. Original documents, extracted text, and job-description text are not stored in analysis history.</p></article>
+              <article><h3>Saved workspace data</h3><p>Supabase provides authentication and stores authenticated users' profile details, analysis scores, matched and missing requirements, filenames, and optional feedback under row-level security.</p></article>
+              <article><h3>Optional AI feedback</h3><p>If you request AI feedback, derived analysis data—including scores, matched or missing requirements, and section-level findings—is sent to Groq. The original resume document is not sent to Groq.</p></article>
+            </div>
+          </section>
+        </main>
+
+        <footer class="landing-footer landing-page">
+          <div class="landing-brand"><img src="{logo_uri}" alt="" width="38" height="38"/><span><b>AI Resume ATS</b><small>Resume intelligence for focused applications.</small></span></div>
+          <p>Deterministic ATS alignment, requirement matching, and evidence-grounded guidance.</p>
+        </footer>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_dashboard(client: ApiClient) -> None:
@@ -965,7 +995,7 @@ def _render_history_details(record: dict[str, Any]) -> None:
                     st.caption("No specific missing requirements were recorded.")
 
     feedback = record.get("feedback")
-    if isinstance(feedback, dict) and feedback:
+    if feedback is not None and feedback != "" and feedback != {} and feedback != []:
         with st.container(border=True):
             render_feedback(feedback)
 

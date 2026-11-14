@@ -63,6 +63,7 @@ def dashboard_test_app(populated: bool = True, display_name: str | None = None) 
 
 
 def history_test_app(mode: str = "populated", preselect: bool = False) -> None:
+    import json
     import streamlit as st
     from frontend.app import render_history
 
@@ -92,6 +93,31 @@ def history_test_app(mode: str = "populated", preselect: bool = False) -> None:
             "project_recommendations": [], "action_plan": {},
         },
     }
+    if mode in {"feedback_history", "feedback_history_json"}:
+        historical_feedback = {
+            "overall_feedback": "Historical summary comes first.",
+            "strengths": [
+                {
+                    "title": "Historical Python strength",
+                    "explanation": "The saved analysis records Python alignment.",
+                    "supporting_evidence": ["Matched skill: python"],
+                },
+                {
+                    "title": "Historical API strength",
+                    "explanation": "The saved analysis records API alignment.",
+                    "supporting_evidence": ["Matched keyword: APIs"],
+                },
+            ],
+            "missing_skills_feedback": [{
+                "skill": "Kubernetes",
+                "importance": "required",
+                "recommendation": "Add verified Kubernetes evidence where applicable.",
+            }],
+            "resume_improvements": [],
+            "project_recommendations": [],
+            "action_plan": {},
+        }
+        detail["feedback"] = json.dumps(historical_feedback) if mode == "feedback_history_json" else historical_feedback
 
     class Client:
         def history(self, token, limit=100, offset=0):
@@ -180,6 +206,7 @@ def analyze_upload_test_app() -> None:
 
 
 def analyze_workflow_test_app(mode: str = "success", busy: bool = False) -> None:
+    import json
     import streamlit as st
     from frontend.api_client import ApiError
     from frontend.app import render_analyze
@@ -202,7 +229,10 @@ def analyze_workflow_test_app(mode: str = "success", busy: bool = False) -> None
     }
     feedback = {
         "overall_feedback": "Strong foundation with focused improvements available.",
-        "strengths": [{"title": "Relevant projects", "explanation": "Projects align with the role.", "supporting_evidence": ["API project"]}],
+        "strengths": [
+            {"title": "Relevant projects", "explanation": "Projects align with the role.", "supporting_evidence": ["API project"]},
+            {"title": "Python experience", "explanation": "Python matches the role.", "supporting_evidence": ["Matched skill: Python"]},
+        ],
         "missing_skills_feedback": [], "resume_improvements": [], "project_recommendations": [],
         "action_plan": {"high_priority": ["Add observability evidence"], "medium_priority": [], "long_term": []},
     }
@@ -214,7 +244,7 @@ def analyze_workflow_test_app(mode: str = "success", busy: bool = False) -> None
                 raise ApiError("Analysis failed safely", status_code=422)
             result = {"analysis": analysis}
             if method == "feedback":
-                result["feedback"] = feedback
+                result["feedback"] = json.dumps(feedback) if mode == "json_feedback" else feedback
             return result
 
         def analyze(self, content, filename, description, token):
@@ -233,6 +263,11 @@ def incomplete_analysis_result_test_app() -> None:
     _render_analyze_result({"analysis": {"overall_ats_score": 42, "components": {}}})
 
 
+def feedback_renderer_test_app(feedback) -> None:
+    from frontend.components.feedback_display import render_feedback
+    render_feedback(feedback)
+
+
 def shared_css_test_app() -> None:
     from frontend.app import _css
     _css()
@@ -248,6 +283,22 @@ def sidebar_test_app(current: str = "Dashboard") -> None:
     effective_current = selected if selected in PAGES else current
     with st.sidebar:
         _render_sidebar(FrontendSettings("https://api.test", None, None, 5 * 1024 * 1024), effective_current)
+
+
+def landing_test_app() -> None:
+    from frontend.app import render_sign_in
+    from frontend.config import FrontendSettings
+
+    render_sign_in(
+        FrontendSettings(
+            "https://api.test",
+            "https://supabase.test",
+            "sb_publishable_test",
+            5 * 1024 * 1024,
+            oauth_redirect_url="https://app.example.test",
+            auth_public_url="https://auth.example.test",
+        )
+    )
 
 
 def response_handler(request: httpx.Request) -> httpx.Response:
@@ -306,6 +357,79 @@ def test_google_oauth_link_uses_same_tab_without_changing_start_endpoint():
     assert 'target="_self"' in markup
     assert 'target="_blank"' not in markup
     assert "/auth/google/start?return_to=" in markup
+
+
+def test_public_landing_page_loads_with_complete_product_content_and_google_oauth():
+    app = AppTest.from_function(landing_test_app).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    for text in (
+        "Make Your Resume More ATS-Friendly",
+        "Comprehensive ATS Scoring",
+        "Semantic Resume Analysis",
+        "Technical Skills and Keyword Matching",
+        "Analysis History and Personalized Profile",
+        "Sign in with Google",
+        "Upload your resume",
+        "Add the job description",
+        "Review your scores",
+        "Focus your improvements",
+        "Semantic Similarity",
+        "Formatting Completeness",
+        "ATS-friendly resume fundamentals",
+        "PRIVACY &amp; DATA HANDLING",
+    ):
+        assert text in rendered
+    assert rendered.count("Continue with Google") == 2
+    assert "https://auth.example.test/auth/google/start?return_to=https%3A%2F%2Fapp.example.test" in rendered
+    assert 'target="_self"' in rendered
+    assert "data:image/svg+xml;base64," in rendered
+
+
+def test_public_landing_page_exposes_google_only_and_keeps_password_ui_hidden():
+    app = AppTest.from_function(landing_test_app).run()
+    rendered = " ".join(item.value for item in app.markdown)
+    assert len(app.tabs) == 0
+    assert len(app.text_input) == 0
+    assert not any(button.label in {"Sign in", "Create account", "Continue without an account", "Forgot password?"} for button in app.button)
+    assert "login_form" not in rendered and "signup_form" not in rendered
+    assert "Email address" not in rendered and "Create account" not in rendered
+    assert "First time here? Google sign-in automatically creates your account when project signups are enabled." in rendered
+
+
+def test_landing_scoring_tips_and_privacy_copy_match_actual_implementation():
+    app = AppTest.from_function(landing_test_app).run()
+    rendered = " ".join(item.value for item in app.markdown)
+    for weight in ("35%", "25%", "15%", "10%"):
+        assert weight in rendered
+    assert "not a hiring probability or a guarantee of selection" in rendered
+    for tip in (
+        "Use standard section headings.", "Include relevant job-description keywords.",
+        "Quantify achievements.", "Avoid complex tables and text boxes.",
+        "Don't keyword-stuff.", "headers or footers",
+    ):
+        assert tip in rendered
+    assert "sent to the application backend" in rendered
+    assert "processed in memory" in rendered
+    assert "Original documents, extracted text, and job-description text are not stored" in rendered
+    assert "Supabase provides authentication and stores" in rendered
+    assert "derived analysis data" in rendered and "sent to Groq" in rendered
+    assert "original resume document is not sent to Groq" in rendered
+    assert "all processing happens locally" not in rendered.casefold()
+    assert "no external service" not in rendered.casefold()
+
+
+def test_landing_styles_are_external_and_responsive_without_affecting_app_navigation():
+    stylesheet = STYLESHEET_PATH.read_text(encoding="utf-8")
+    for selector in (
+        ".landing-header", ".landing-hero", ".feature-grid", ".workflow-grid",
+        ".scoring-grid", ".tips-grid", ".privacy-grid", ".landing-footer",
+    ):
+        assert selector in stylesheet
+    assert "linear-gradient(125deg" in stylesheet
+    assert '@media (max-width: 900px)' in stylesheet
+    assert '@media (max-width: 640px)' in stylesheet
+    assert ".sidebar-nav" in stylesheet
 
 
 def test_browser_logout_script_preserves_secure_post_and_top_level_navigation():
@@ -687,6 +811,186 @@ def test_generate_feedback_uses_feedback_endpoint_and_renders_only_returned_feed
     assert "Strong foundation with focused improvements available." in rendered
     assert "Relevant projects" in rendered
     assert "Add observability evidence" in rendered
+
+
+def test_feedback_strengths_render_as_cards_with_explanations_and_evidence_chips():
+    feedback = {
+        "overall_feedback": "The summary is shown before the detailed sections.",
+        "strengths": [{
+            "title": "Documented Python delivery",
+            "explanation": "The resume demonstrates relevant backend work.",
+            "supporting_evidence": ["Matched skill: Python", "API project"],
+        }],
+    }
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    assert rendered.index("The summary is shown") < rendered.index("Strengths")
+    assert "Documented Python delivery" in rendered
+    assert "The resume demonstrates relevant backend work." in rendered
+    assert "Matched skill: Python" in rendered and "API project" in rendered
+    assert 'class="feedback-card strength"' in rendered
+    assert 'class="feedback-chip evidence"' in rendered
+
+
+def test_analyze_feedback_accepts_json_strings_and_never_creates_json_viewers():
+    app = AppTest.from_function(analyze_workflow_test_app, args=("json_feedback",)).run()
+    app.file_uploader[0].upload("resume.pdf", b"pdf", PDF_MIME).run()
+    app.text_area[0].input("Python role").run()
+    next(button for button in app.button if button.label == "Generate AI feedback").click().run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    assert "Relevant projects" in rendered and "Python experience" in rendered
+    assert "Projects align with the role." in rendered and "Python matches the role." in rendered
+    assert "API project" in rendered and "Matched skill: Python" in rendered
+    assert rendered.count('class="feedback-card strength"') == 2
+    assert len(app.json) == 0
+
+
+def test_feedback_improvements_and_recommendations_render_under_one_clear_section():
+    feedback = {
+        "overall_feedback": "Target the remaining gaps.",
+        "strengths": [],
+        "missing_skills_feedback": [{
+            "skill": "AWS",
+            "importance": "required",
+            "recommendation": "Add AWS only when supported by verified work.",
+        }],
+        "resume_improvements": [{
+            "section": "Summary",
+            "current_issue": "The target role is not named.",
+            "suggestion": "Tailor the summary to the verified role.",
+        }],
+        "project_recommendations": [{
+            "project_name": "Future cloud project",
+            "description": "Build a small deployment project.",
+            "skills_demonstrated": ["AWS", "Docker"],
+        }],
+    }
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    rendered = " ".join(item.value for item in app.markdown)
+    assert len(app.exception) == 0
+    assert rendered.count("Areas for Improvement") == 1
+    for text in (
+        "AWS", "Required", "Add AWS only when supported by verified work.",
+        "Summary", "The target role is not named.", "Tailor the summary to the verified role.",
+        "Future cloud project", "Build a small deployment project.", "Docker",
+    ):
+        assert text in rendered
+    assert 'class="feedback-card improvement"' in rendered
+    assert 'class="feedback-card recommendation"' in rendered
+
+
+def test_feedback_missing_optional_fields_and_empty_sections_are_friendly():
+    feedback = {
+        "overall_feedback": None,
+        "strengths": [{"title": "Concise strength"}],
+        "missing_skills_feedback": None,
+        "resume_improvements": [],
+        "project_recommendations": {},
+        "action_plan": {"high_priority": None},
+    }
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    captions = " ".join(item.value for item in app.caption)
+    assert "No overall feedback summary was included." in rendered
+    assert "Concise strength" in rendered
+    assert "No specific improvement areas were included" in captions
+    assert ">None<" not in rendered and ">null<" not in rendered
+
+
+def test_feedback_unexpected_structures_never_render_raw_objects_or_crash():
+    feedback = {
+        "overall_feedback": {"RAW_SUMMARY_OBJECT": "must not appear"},
+        "strengths": [
+            {"unknown": "RAW_UNKNOWN_VALUE", "supporting_evidence": [{"nested": "RAW_NESTED_VALUE"}]},
+            ["RAW_LIST_VALUE"],
+            "Safe scalar strength",
+        ],
+        "missing_skills_feedback": {"unexpected": "RAW_IMPROVEMENT_OBJECT"},
+        "resume_improvements": 42,
+        "project_recommendations": [object()],
+        "action_plan": {"high_priority": [{"raw": "RAW_ACTION_OBJECT"}]},
+    }
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    assert "Safe scalar strength" in rendered
+    for hidden in (
+        "RAW_SUMMARY_OBJECT", "RAW_UNKNOWN_VALUE", "RAW_NESTED_VALUE",
+        "RAW_LIST_VALUE", "RAW_IMPROVEMENT_OBJECT", "RAW_ACTION_OBJECT",
+    ):
+        assert hidden not in rendered
+    assert "{'" not in rendered and "[\"" not in rendered
+
+    unavailable = AppTest.from_function(feedback_renderer_test_app, args=(["unexpected"],)).run()
+    assert len(unavailable.exception) == 0
+    assert unavailable.caption[0].value == "AI feedback is unavailable for this analysis."
+
+
+def test_feedback_sections_accept_lists_and_items_encoded_as_json_strings():
+    feedback = json.dumps({
+        "overall_feedback": "JSON payload summary.",
+        "strengths": json.dumps([
+            json.dumps({
+                "title": "Decoded strength",
+                "explanation": "Decoded explanation.",
+                "supporting_evidence": json.dumps(["Decoded evidence"]),
+            }),
+        ]),
+        "missing_skills_feedback": json.dumps([{
+            "skill": "Decoded skill",
+            "recommendation": "Decoded recommendation.",
+        }]),
+    })
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    for text in (
+        "JSON payload summary.", "Decoded strength", "Decoded explanation.",
+        "Decoded evidence", "Decoded skill", "Decoded recommendation.",
+    ):
+        assert text in rendered
+    assert len(app.json) == 0
+
+
+@pytest.mark.parametrize("mode", ["feedback_history", "feedback_history_json"])
+def test_historical_feedback_uses_the_same_structured_cards_and_chips(mode):
+    app = AppTest.from_function(history_test_app, args=(mode, True)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    assert "Historical summary comes first." in rendered
+    assert "Historical Python strength" in rendered
+    assert "Historical API strength" in rendered
+    assert "The saved analysis records Python alignment." in rendered
+    assert "Matched skill: python" in rendered
+    assert "Add verified Kubernetes evidence where applicable." in rendered
+    assert rendered.count('class="feedback-card strength"') == 2
+    assert 'class="feedback-card improvement"' in rendered
+    assert len(app.json) == 0
+
+
+def test_feedback_renderer_has_no_generic_object_or_json_rendering_fallback():
+    source = (STYLESHEET_PATH.parent.parent / "components" / "feedback_display.py").read_text(encoding="utf-8")
+    assert "st.write(" not in source
+    assert "st.json(" not in source
+    assert "st.code(" not in source
+    frontend_sources = (STYLESHEET_PATH.parent.parent / "components" / "score_display.py").read_text(encoding="utf-8")
+    assert "st.json(" not in frontend_sources
+
+
+def test_feedback_css_supports_wrapping_compact_cards_and_mobile_action_plans():
+    stylesheet = STYLESHEET_PATH.read_text(encoding="utf-8")
+    for selector in (
+        ".feedback-summary", ".feedback-card-list", ".feedback-card.strength",
+        ".feedback-card.improvement", ".feedback-chips", ".feedback-chip.evidence",
+        ".feedback-plan",
+    ):
+        assert selector in stylesheet
+    assert "overflow-wrap: anywhere" in stylesheet
+    assert "flex-wrap: wrap" in stylesheet
+    assert "@media (max-width: 640px)" in stylesheet
 
 
 def test_analysis_error_and_loading_states_are_clear_and_do_not_duplicate_requests():
