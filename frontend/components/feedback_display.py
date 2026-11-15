@@ -158,18 +158,29 @@ def _action_plan(feedback: Mapping[str, Any]) -> str:
     plan = feedback.get("action_plan")
     if not isinstance(plan, Mapping):
         return ""
+    priority_groups = (
+        ("high_priority", "High Priority", "high"),
+        ("medium_priority", "Medium Priority", "medium"),
+        ("long_term", "Long Term", "long"),
+    )
+    normalized_entries = {
+        key: [html.escape(text) for item in _items(plan.get(key)) if (text := _text(item))]
+        for key, _, _ in priority_groups
+    }
+    if not any(normalized_entries.values()):
+        return ""
     groups: list[str] = []
-    for key, label in (
-        ("high_priority", "High priority"),
-        ("medium_priority", "Medium priority"),
-        ("long_term", "Long term"),
-    ):
-        entries = [html.escape(text) for item in _items(plan.get(key)) if (text := _text(item))]
-        if entries:
-            groups.append(
-                f'<div class="feedback-plan-group"><h4>{label}</h4>'
-                f'<ul>{"".join(f"<li>{entry}</li>" for entry in entries)}</ul></div>'
-            )
+    for key, label, tone in priority_groups:
+        entries = normalized_entries[key]
+        steps = (
+            f'<ol>{"".join(f"<li>{entry}</li>" for entry in entries)}</ol>'
+            if entries else '<p class="feedback-plan-empty">No actions assigned.</p>'
+        )
+        groups.append(
+            f'<section class="feedback-plan-group priority-{tone}">'
+            f'<h4><i class="feedback-priority-indicator" aria-hidden="true"></i>'
+            f'<span class="feedback-plan-title">{label}</span></h4>{steps}</section>'
+        )
     return "".join(groups)
 
 

@@ -115,7 +115,11 @@ def history_test_app(mode: str = "populated", preselect: bool = False) -> None:
             }],
             "resume_improvements": [],
             "project_recommendations": [],
-            "action_plan": {},
+            "action_plan": {
+                "high_priority": ["Historical high-priority step."],
+                "medium_priority": ["Historical medium-priority step."],
+                "long_term": ["Historical long-term step."],
+            },
         }
         detail["feedback"] = json.dumps(historical_feedback) if mode == "feedback_history_json" else historical_feedback
 
@@ -955,6 +959,34 @@ def test_feedback_sections_accept_lists_and_items_encoded_as_json_strings():
     assert len(app.json) == 0
 
 
+def test_action_plan_renders_numbered_priority_cards_without_reassigning_actions():
+    feedback = {
+        "overall_feedback": "Plan the next steps.",
+        "strengths": [],
+        "action_plan": {
+            "high_priority": ["Fix the summary first.", "Add verified outcomes."],
+            "medium_priority": ["Improve project descriptions."],
+            "long_term": ["Build a future deployment project."],
+        },
+    }
+    app = AppTest.from_function(feedback_renderer_test_app, args=(feedback,)).run()
+    assert len(app.exception) == 0
+    rendered = " ".join(item.value for item in app.markdown)
+    assert rendered.count('class="feedback-plan-group priority-') == 3
+    assert rendered.count('class="feedback-priority-indicator"') == 3
+    assert rendered.count('class="feedback-plan-title"') == 3
+    assert "<ol>" in rendered and "<ul>" not in rendered
+    assert rendered.count("<li>") == 4
+    high = rendered.split('priority-high">', 1)[1].split("</section>", 1)[0]
+    medium = rendered.split('priority-medium">', 1)[1].split("</section>", 1)[0]
+    long_term = rendered.split('priority-long">', 1)[1].split("</section>", 1)[0]
+    assert "Fix the summary first." in high and "Add verified outcomes." in high
+    assert "Improve project descriptions." in medium
+    assert "Build a future deployment project." in long_term
+    assert "Improve project descriptions." not in high
+    assert "Fix the summary first." not in medium
+
+
 @pytest.mark.parametrize("mode", ["feedback_history", "feedback_history_json"])
 def test_historical_feedback_uses_the_same_structured_cards_and_chips(mode):
     app = AppTest.from_function(history_test_app, args=(mode, True)).run()
@@ -968,7 +1000,34 @@ def test_historical_feedback_uses_the_same_structured_cards_and_chips(mode):
     assert "Add verified Kubernetes evidence where applicable." in rendered
     assert rendered.count('class="feedback-card strength"') == 2
     assert 'class="feedback-card improvement"' in rendered
+    assert "Historical high-priority step." in rendered
+    assert "Historical medium-priority step." in rendered
+    assert "Historical long-term step." in rendered
+    assert rendered.count('class="feedback-plan-group priority-') == 3
+    assert "<ol>" in rendered
     assert len(app.json) == 0
+
+
+def test_historical_keyword_display_filters_legacy_noise_without_mutating_record():
+    record = {
+        "component_scores": {
+            "keywords": {
+                "score": 40,
+                "missing_requirements": ["would", "company", "Docker", "REST API", "rest api"],
+            },
+        },
+        "matched_keywords": ["looking", "Python", "python", "Machine Learning"],
+        "missing_keywords": ["help", "organization", "Docker", "REST API", "rest api"],
+    }
+    analysis = _history_analysis(record)
+    assert analysis["matched_keywords"] == ["python", "machine learning"]
+    assert analysis["missing_keywords"] == ["docker", "rest api"]
+    assert analysis["areas_needing_improvement"] == [{
+        "component": "keywords",
+        "missing_requirements": ["docker", "rest api"],
+    }]
+    assert record["matched_keywords"][0] == "looking"
+    assert record["missing_keywords"][0] == "help"
 
 
 def test_feedback_renderer_has_no_generic_object_or_json_rendering_fallback():
@@ -991,6 +1050,26 @@ def test_feedback_css_supports_wrapping_compact_cards_and_mobile_action_plans():
     assert "overflow-wrap: anywhere" in stylesheet
     assert "flex-wrap: wrap" in stylesheet
     assert "@media (max-width: 640px)" in stylesheet
+    assert ".feedback-plan-group.priority-high" in stylesheet
+    assert ".feedback-plan-group.priority-medium" in stylesheet
+    assert ".feedback-plan-group.priority-long" in stylesheet
+    assert ".feedback-plan ol" in stylesheet
+    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in stylesheet
+    assert ".feedback-plan-title" in stylesheet
+    assert "white-space: nowrap" in stylesheet
+    assert ".feedback-priority-indicator" in stylesheet
+    assert ".feedback-plan h4 [data-heading-text]" in stylesheet
+    assert ".feedback-plan h4 span {" not in stylesheet
+    assert "flex-direction: column" in stylesheet
+    assert "height: auto" in stylesheet
+    assert "list-style-position: outside" in stylesheet
+    assert "padding-inline-start: 1.45rem" in stylesheet
+    assert ".feedback-plan li" in stylesheet
+    assert "overflow-wrap: break-word" in stylesheet
+    assert ".feedback-card h4" in stylesheet and "font-size: 1.06rem" in stylesheet
+    assert ".feedback-card p" in stylesheet and "font-size: 0.95rem" in stylesheet
+    assert ".feedback-chip" in stylesheet and "font-size: 0.84rem" in stylesheet
+    assert ".requirement-group-title" in stylesheet
 
 
 def test_analysis_error_and_loading_states_are_clear_and_do_not_duplicate_requests():

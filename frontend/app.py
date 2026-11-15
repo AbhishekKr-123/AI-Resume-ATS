@@ -30,6 +30,7 @@ from frontend.auth import AuthError, SupabaseAuth, clear_session
 from frontend.components.feedback_display import render_feedback
 from frontend.components.score_display import score_band
 from frontend.config import FrontendSettings, load_frontend_settings
+from backend.app.scoring.common import filter_keyword_terms
 
 logger = logging.getLogger(__name__)
 
@@ -417,9 +418,12 @@ def _history_analysis(record: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(score, (int, float)) or score >= 70:
             continue
         missing = item.get("missing_requirements", [])
+        normalized_missing = missing if isinstance(missing, list) else []
+        if name == "keywords":
+            normalized_missing = filter_keyword_terms(normalized_missing)
         improvement_areas.append({
             "component": name,
-            "missing_requirements": missing if isinstance(missing, list) else [],
+            "missing_requirements": normalized_missing,
         })
 
     return {
@@ -427,8 +431,9 @@ def _history_analysis(record: dict[str, Any]) -> dict[str, Any]:
         "methodology_version": "deterministic-ats-v1",
         "disclaimer": "This deterministic ATS indicator is not a hiring probability or a guarantee of selection.",
         "components": components, "matched_skills": record.get("matched_skills", []),
-        "missing_skills": record.get("missing_skills", []), "matched_keywords": record.get("matched_keywords", []),
-        "missing_keywords": record.get("missing_keywords", []),
+        "missing_skills": record.get("missing_skills", []),
+        "matched_keywords": filter_keyword_terms(_list_value(record.get("matched_keywords", []))),
+        "missing_keywords": filter_keyword_terms(_list_value(record.get("missing_keywords", []))),
         "relevant_resume_evidence": relevant_evidence,
         "areas_needing_improvement": improvement_areas,
     }
@@ -467,7 +472,7 @@ def _render_requirement_chips(values: Any, tone: str = "matched", extra_class: s
 
 def _render_requirement_group(title: str, values: Any, empty_message: str, tone: str = "matched") -> None:
     items = _list_value(values)
-    st.markdown(f"**{title}**")
+    st.markdown(f'<div class="requirement-group-title">{html.escape(title)}</div>', unsafe_allow_html=True)
     if not items:
         st.caption(empty_message)
         return
@@ -547,12 +552,12 @@ def _render_analyze_result(result: dict[str, Any]) -> None:
         with st.container(border=True):
             st.markdown("<div class='card-heading'><h3>Matched requirements</h3><p>Skills and keywords found in the resume.</p></div>", unsafe_allow_html=True)
             _render_requirement_group("Matched skills", analysis.get("matched_skills"), "No matched skills were identified.")
-            _render_requirement_group("Matched keywords", analysis.get("matched_keywords"), "No matched keywords were identified.")
+            _render_requirement_group("Matched keywords", filter_keyword_terms(_list_value(analysis.get("matched_keywords"))), "No matched keywords were identified.")
     with requirements_right:
         with st.container(border=True):
             st.markdown("<div class='card-heading'><h3>Missing requirements</h3><p>Existing gaps identified against the job description.</p></div>", unsafe_allow_html=True)
             _render_requirement_group("Missing skills", analysis.get("missing_skills"), "No missing skills were identified.", "missing")
-            _render_requirement_group("Missing keywords", analysis.get("missing_keywords"), "No missing keywords were identified.", "missing")
+            _render_requirement_group("Missing keywords", filter_keyword_terms(_list_value(analysis.get("missing_keywords"))), "No missing keywords were identified.", "missing")
 
     evidence_column, improvement_column = st.columns(2)
     with evidence_column:
@@ -581,6 +586,8 @@ def _render_analyze_result(result: dict[str, Any]) -> None:
                     continue
                 component = str(area.get("component", "Component")).replace("_", " ").title()
                 missing = _list_value(area.get("missing_requirements"))
+                if str(area.get("component", "")).casefold() == "keywords":
+                    missing = filter_keyword_terms(missing)
                 st.markdown(f"**{component}**")
                 if missing:
                     _render_requirement_chips(missing, "missing", "improvement-requirements")

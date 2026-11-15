@@ -10,6 +10,8 @@ from backend.app.config import ConfigurationError, load_settings
 from backend.app.main import create_app
 from backend.app.model_service import LocalModelService
 from backend.app.scoring.ats_scorer import ATSScorer
+from backend.app.scoring.common import filter_keyword_terms, unique_terms
+from backend.app.scoring.keyword_scorer import score_keywords
 from backend.app.scoring.semantic_scorer import score_semantic
 from backend.app.text_processing import detect_resume_sections
 
@@ -66,6 +68,65 @@ def test_component_evidence_and_weighted_overall_score(loaded_model_service):
     expected = sum(item["score"] * item["weight"] / 100 for item in result["components"].values())
     assert result["overall_ats_score"] == round(expected, 2)
     assert result["disclaimer"].startswith("This deterministic ATS indicator")
+
+
+def test_keyword_extraction_removes_standard_stopwords_and_generic_filler_words():
+    terms = unique_terms(
+        "We are looking for a brilliant candidate who would help our company achieve rapid growth "
+        "and can include work across the organization using Python observability."
+    )
+    for noise in (
+        "we", "are", "for", "who", "would", "our", "and", "can",
+        "looking", "brilliant", "candidate", "help", "company", "rapid",
+        "growth", "include", "work", "organization",
+    ):
+        assert noise not in terms
+    assert terms == ["python", "observability"]
+
+
+def test_keyword_filter_preserves_technical_terms_phrases_and_normalizes_duplicates():
+    filtered = filter_keyword_terms([
+        "Java", "React", "Python", "Docker", "REST API", "Machine Learning",
+        "rest api", "machine   learning", "company", "would",
+    ])
+    assert filtered == ["java", "react", "python", "docker", "rest api", "machine learning"]
+
+    result = score_keywords(
+        "Java React Python Docker REST API Machine Learning",
+        "Java React Python Docker REST API Machine Learning required.",
+        15,
+    )
+    assert {"java", "react", "python", "docker", "rest api", "machine learning"} <= set(result["evidence"]["matched_keywords"])
+    assert result["missing_requirements"] == []
+
+
+def test_keyword_matching_filters_matched_and_missing_terms_consistently():
+    result = score_keywords(
+        "Python looking company can help",
+        "We are looking for a brilliant company that can help with Python, Docker, and observability.",
+        15,
+    )
+    matched = result["evidence"]["matched_keywords"]
+    missing = result["missing_requirements"]
+    weighted = result["evidence"]["keyword_weights"]
+    assert matched == ["python"]
+    assert set(missing) == {"docker", "observability"}
+    assert set(matched).isdisjoint(missing)
+    assert not ({"looking", "brilliant", "company", "can", "help"} & set(weighted))
+    assert result["weight"] == 15
+    assert result["score"] == pytest.approx(42.86, abs=0.01)
+
+
+def test_generic_filler_no_longer_inflates_keyword_score():
+    result = score_keywords(
+        "Python looking brilliant company",
+        "Python looking brilliant company Docker",
+        15,
+    )
+    assert result["evidence"]["keyword_weights"] == {"python": 3, "docker": 3}
+    assert result["evidence"]["matched_keywords"] == ["python"]
+    assert result["missing_requirements"] == ["docker"]
+    assert result["score"] == 50.0
 
 
 def test_fresher_projects_are_relevant_without_work_penalty(loaded_model_service):
