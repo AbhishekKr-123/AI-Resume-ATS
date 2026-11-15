@@ -1,358 +1,383 @@
 # AI Resume ATS
 
-## Streamlit frontend (Phase 6)
+AI Resume ATS is a full-stack resume analysis application that compares a PDF
+or DOCX resume with a job description. It produces a deterministic ATS
+alignment score, identifies matched and missing requirements, and can generate
+optional evidence-grounded recommendations with Groq.
 
-The Streamlit interface lives in `frontend/`. Email/password sign-in keeps its
-access token in Streamlit session state. Google OAuth uses a FastAPI-owned,
-process-local server session and an opaque `HttpOnly` browser cookie; Google
-refresh tokens are never exposed to Streamlit or browser JavaScript. FastAPI
-continues to use the user's Supabase access token for database calls, allowing
-the existing RLS policies to scope saved history.
+The application consists of:
 
-### Windows setup and launch
+- a **Streamlit frontend** with a public landing page and authenticated
+  Dashboard, Analyze Resume, Analysis History, and Profile views;
+- a **FastAPI backend** for document validation, extraction, scoring,
+  authentication, persistence, and optional AI feedback;
+- a **local fine-tuned sentence-transformer model** for semantic similarity;
+- **Supabase Auth and PostgreSQL** for Google sign-in, user profiles, analysis
+  history, and row-level security.
 
-From the project root, install dependencies, then use two PowerShell windows:
+> The ATS score is an alignment indicator. It is not a hiring probability, a
+> guarantee of selection, or a substitute for human review.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+## Features
+
+- Google-only sign-in with OAuth, PKCE, state validation, secure cookies, token
+  refresh, and logout.
+- PDF and DOCX validation with bounded in-memory processing.
+- Five-part deterministic ATS scoring:
+
+  | Component | Weight |
+  |---|---:|
+  | Semantic similarity | 35% |
+  | Technical skills | 25% |
+  | Keywords | 15% |
+  | Experience relevance | 15% |
+  | Formatting and completeness | 10% |
+
+- Matched and missing skills and keywords.
+- Section-level semantic evidence and improvement areas.
+- Optional structured Groq feedback with strengths, recommendations, project
+  ideas, and a prioritized action plan.
+- Dashboard metrics, score history, and latest component breakdown.
+- Paginated analysis history with details and deletion.
+- Editable personal and developer profile.
+- Supabase row-level security for user-owned data.
+- Responsive Light Dashboard interface with one custom sidebar navigation.
+
+## Architecture
+
+```text
+AI-Resume-ATS/
+├── backend/
+│   ├── app/
+│   │   ├── main.py                 # FastAPI app and endpoints
+│   │   ├── auth_routes.py          # Google OAuth and browser sessions
+│   │   ├── session_service.py      # Opaque server-side sessions
+│   │   ├── ingestion.py            # PDF/DOCX validation and extraction
+│   │   ├── model_service.py        # Local model lifecycle
+│   │   ├── feedback_service.py     # Structured Groq feedback
+│   │   ├── database_service.py     # Supabase profile/history operations
+│   │   └── scoring/                # Five deterministic scorers
+│   └── sql/
+│       ├── 001_create_analyses_table.sql
+│       └── 002_create_profiles_table.sql
+├── frontend/
+│   ├── app.py                      # Streamlit entry point and router
+│   ├── pages/                      # Page-level renderers
+│   ├── components/                 # Shared UI components
+│   ├── services/                   # Frontend application operations
+│   ├── utils/                      # Validation, formatting, state, assets
+│   ├── styles/main.css
+│   ├── api_client.py
+│   └── auth.py
+├── models/finetuned-bert/          # Required local semantic model
+├── tests/
+├── .streamlit/config.toml          # Disables Streamlit's generated page nav
+├── .env.example
+└── requirements.txt
 ```
 
-```powershell
-# Terminal 1: FastAPI (loads the local fine-tuned model)
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
+Files in `frontend/pages/` are imported page renderers, not independent
+Streamlit entry points. Routing remains centralized in `frontend/app.py` and
+uses the `page` query parameter. Streamlit's automatically generated multipage
+navigation is disabled so only the custom AI Resume ATS sidebar is shown.
+
+## Prerequisites
+
+- Python with support for the pinned packages in `requirements.txt`
+- A Supabase project with Google authentication enabled
+- The model artifact at `models/finetuned-bert/`
+- A Groq API key and model ID only if AI feedback is required
+
+The backend deliberately loads only the local model artifact and does not
+silently fall back to a remote or different model.
+
+## Local setup
+
+The commands below use PowerShell from the repository root.
+
+### 1. Create and activate a virtual environment
 
 ```powershell
-# Terminal 2: Streamlit
-.\.venv\Scripts\python.exe -m streamlit run frontend/app.py
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-Set `API_BASE_URL=http://127.0.0.1:8000`, `SUPABASE_URL`, and
-`SUPABASE_PUBLISHABLE_KEY` in your local `.env`. Do not place the Supabase
-secret key or Groq key in frontend configuration or browser-visible code.
+### 2. Configure environment variables
 
-For Supabase's current key format, `SUPABASE_PUBLISHABLE_KEY` must be the key
-beginning `sb_publishable_`; never copy an `sb_secret_` key into that variable.
-The frontend rejects that mistake before it can call Supabase Auth. If signup
-returns `email_address_invalid`, use a standard email address with no internal
-spaces; the UI trims accidental leading/trailing whitespace and validates it
-before sending. If Supabase returns `over_email_send_rate_limit`, do not retry:
-wait for the provider's email-send window to reset. For production email,
-configure a custom SMTP provider in **Supabase Dashboard → Authentication →
-SMTP Settings** and review **Authentication → Providers → Email** (including
-confirmation-email policy and redirect URLs). This application does not bypass
-email confirmation or provider rate limits.
+```powershell
+Copy-Item .env.example .env
+```
 
-### Google OAuth
+At minimum, configure:
 
-Google OAuth is available alongside email/password authentication. FastAPI owns
-both PKCE start and callback processing. For the documented local ports, add
-this exact URL to **Supabase Dashboard → Authentication → URL Configuration →
-Redirect URLs**:
+```dotenv
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+API_BASE_URL=http://127.0.0.1:8000
+
+FRONTEND_REDIRECT_URL=http://localhost:8501
+AUTH_PUBLIC_URL=http://localhost:8000
+AUTH_ALLOWED_REDIRECT_URLS=http://localhost:8501
+AUTH_COOKIE_SECURE=false
+```
+
+For optional AI feedback:
+
+```dotenv
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=your_available_model_id
+GROQ_TIMEOUT_SECONDS=20
+```
+
+`SUPABASE_PUBLISHABLE_KEY` must be a publishable key (or legacy anon key), never
+a key beginning with `sb_secret_`. Secrets must not be placed in frontend code
+or browser-visible configuration.
+
+The backend loads the project-root `.env` file automatically. See
+[`.env.example`](.env.example) for upload limits, authentication session
+lifetimes, rate limits, scoring weights, and all other supported settings.
+
+### 3. Create the Supabase tables
+
+Open the Supabase SQL Editor and run these migrations in order:
+
+1. [`backend/sql/001_create_analyses_table.sql`](backend/sql/001_create_analyses_table.sql)
+2. [`backend/sql/002_create_profiles_table.sql`](backend/sql/002_create_profiles_table.sql)
+
+The migrations enable row-level security. Analysis and profile records remain
+scoped to `auth.uid()`.
+
+### 4. Configure Google OAuth
+
+Enable Google in **Supabase Dashboard → Authentication → Providers**.
+
+Add this exact local callback URL under **Authentication → URL
+Configuration → Redirect URLs**:
 
 ```text
 http://localhost:8000/auth/google/callback
 ```
 
-Keep `FRONTEND_REDIRECT_URL=http://localhost:8501`, set
-`AUTH_PUBLIC_URL=http://localhost:8000`, and allow the frontend through
-`AUTH_ALLOWED_REDIRECT_URLS=http://localhost:8501`. Do not mix `localhost` and
-`127.0.0.1` in browser-facing URLs because cookies are hostname-scoped.
+Keep browser-facing hosts consistent. Do not mix `localhost` and `127.0.0.1`
+for OAuth and cookie URLs because browser cookies are hostname-scoped.
 
-The Google client secret stays in Supabase/Google Cloud; it is not configured in
-this repository. Existing backend bearer verification and RLS continue to scope
-analysis history to the verified OAuth user.
+The Google client secret belongs in Google Cloud/Supabase configuration, not in
+this repository.
 
-Google OAuth uses PKCE plus application state and a short-lived transaction
-cookie. The verifier is retained for at most 10 minutes in FastAPI memory and
-is atomically consumed. Callback replay, invalid state, invalid transaction
-cookies, and unapproved return destinations are rejected. Callback query data
-is redacted from the application Uvicorn access logger; upstream proxy and host
-logs must also suppress or redact authentication query strings and cookies.
-
-Google sessions are process-local. Browser reload is supported, and expiring
-Supabase access tokens are refreshed under a per-session lock with refresh-token
-rotation. Restarting FastAPI invalidates active sessions and pending OAuth
-flows; users must sign in again. Run one FastAPI worker. Multiple workers or
-instances require shared PKCE/session storage and distributed refresh locking.
-
-Production requires a single HTTPS public origin, for example routing `/` to
-Streamlit and `/auth/*` plus API paths to FastAPI. Set `AUTH_COOKIE_SECURE=true`,
-use the same HTTPS origin in `AUTH_PUBLIC_URL` and
-`AUTH_ALLOWED_REDIRECT_URLS`, and add the exact HTTPS callback URL
-`https://your-host/auth/google/callback` to Supabase. Insecure or cross-origin
-production cookie configuration is rejected at startup.
-
-### Using the frontend
-
-1. Create an account or sign in. You may continue as a guest for stateless ATS
-   scoring.
-2. Open **Analyze resume**, upload a PDF/DOCX (up to the configured 5 MiB
-   default), paste a job description, and select **Analyze resume**.
-3. Choose **Generate AI feedback** only when feedback is needed; it calls the
-   optional Groq endpoint and displays its actual structured response.
-4. Signed-in users can review and delete only their own persisted analyses in
-   **Analysis history**. Guest analyses are not saved.
-
-The frontend sends the original document bytes as a raw request body. Filename
-and job-description metadata are UTF-8 encoded and transported as URL-safe
-Base64 in the ASCII-only `X-Upload-Filename-Base64` and
-`X-Job-Description-Base64` headers. It does not use multipart upload. ATS
-scores are deterministic alignment indicators, not hiring probabilities.
-
-### Security controls and limits
-
-- FastAPI verifies supplied Supabase bearer tokens server-side and derives the
-  user identity from Supabase Auth; user IDs from a client are never trusted.
-- The SQL migration enables RLS and limits analysis SELECT, INSERT, and DELETE
-  actions to the authenticated row owner.
-- PDF/DOCX requests use bounded raw-body streaming, MIME/signature checks, PDF
-  page/resource limits, and DOCX archive limits. No original document, complete
-  extracted resume, or complete job description is stored.
-- Analysis and feedback endpoints have a configurable process-local rate limit
-  (`ANALYSIS_RATE_LIMIT_REQUESTS`, default 30 per
-  `ANALYSIS_RATE_LIMIT_WINDOW_SECONDS`, default 60). For multiple backend
-  workers/instances, enforce a shared rate limit at the reverse proxy or API
-  gateway; the built-in limiter is intentionally not distributed.
-- Frontend errors are mapped to safe user messages. Resume/JD input is never
-  rendered as unsafe HTML. Google refresh tokens remain only in FastAPI's
-  process-local session store; the browser receives an opaque `HttpOnly` cookie.
-
-## Backend setup
-
-From the project root, install the pinned dependencies and start the API:
+### 5. Start the backend
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The local fine-tuned model is loaded once during application startup from
-`models/finetuned-bert/`. The application does not fall back to another model.
+The local model is loaded once during application startup. Readiness is
+available at:
 
-Set the documented Phase 2 environment variables before starting the server.
-Defaults are listed in `.env.example`; `MAX_UPLOAD_BYTES` defaults to `5242880`
-(5 MiB). If using an `.env` file, the deployment process must load it into the
-environment before starting Uvicorn.
+```text
+http://127.0.0.1:8000/health/ready
+```
 
-## API endpoints
+### 6. Start the frontend
 
-### Health checks
-
-- `GET /health/live` — process liveness.
-- `GET /health/ready` — local model readiness and embedding dimension.
-
-### Resume extraction
-
-`POST /resumes/extract` accepts a **raw PDF or DOCX request body**. It does not
-accept multipart form data. Send the content type as `Content-Type` and supply
-the UTF-8 filename as URL-safe Base64 through `X-Upload-Filename-Base64`; the server sanitizes it
-and uses it solely for file-type validation and response metadata.
-
-- Supported formats: PDF (`application/pdf`) and DOCX
-  (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`).
-- The API streams request bytes into a bounded in-memory buffer, rejecting an
-  upload as soon as it exceeds `MAX_UPLOAD_BYTES`. The application does not use
-  `UploadFile`, multipart file spooling, or application-managed temporary files.
-- A declared `Content-Length` above the limit is rejected before application
-  streaming. The stream check remains authoritative for chunked or dishonest
-  requests. The application retains no more than `MAX_UPLOAD_BYTES` of received
-  request data, but materializing immutable bytes for parsing can temporarily
-  duplicate that buffer (up to roughly `2 × MAX_UPLOAD_BYTES`, before parser
-  allocations). The ASGI server may also allocate one received request chunk
-  before the application can inspect it, so configure server/proxy request-body
-  limits as well.
-- The API validates extension, declared MIME type, file signature, PDF page/text
-  limits, pypdf decoded-stream limits, DOCX ZIP structure/entry/uncompressed-size
-  limits, and extracted-text limits before returning a result.
-- The application does not persist, log, or transmit uploaded documents or
-  extracted text. This is an application-level guarantee only: ASGI servers,
-  reverse proxies, host monitoring, and request/response logging must be
-  configured separately to meet an end-to-end disk-free/privacy requirement.
-- The response contains sanitized filename metadata, extracted text, character
-  count, and detected basic resume sections.
+In a second PowerShell window:
 
 ```powershell
-curl.exe -X POST http://127.0.0.1:8000/resumes/extract `
-  -H "Content-Type: application/pdf" `
-  -H "X-Upload-Filename: synthetic-resume.pdf" `
-  --data-binary "@C:\path\to\synthetic-resume.pdf"
+.\.venv\Scripts\python.exe -m streamlit run frontend/app.py
 ```
 
-Error responses have the form:
+Open:
 
-```json
-{"error":{"code":"document_limit_exceeded","message":"The PDF exceeds the configured page limit."}}
+```text
+http://localhost:8501
 ```
 
-### Job-description preprocessing
+## Using the application
 
-`POST /job-descriptions/preprocess` normalizes whitespace locally for a future
-matching phase. It does not score, transmit, or persist the text.
+1. Select **Continue with Google** on the public landing page.
+2. From **Dashboard**, review saved-analysis metrics and recent scores.
+3. Open **Analyze Resume**.
+4. Upload a PDF or DOCX resume and paste the target job description.
+5. Select **Analyze Resume** for deterministic scoring, or **Generate AI
+   feedback** for scoring plus optional Groq recommendations.
+6. Review component scores, matched and missing requirements, semantic
+   evidence, improvement areas, and the action plan.
+7. Use **Analysis History** to revisit or delete saved results.
+8. Use **Profile** to save a display name and optional LinkedIn, GitHub,
+   LeetCode, and portfolio URLs.
 
-```powershell
-curl.exe -X POST http://127.0.0.1:8000/job-descriptions/preprocess `
-  -H "Content-Type: application/json" `
-  -d '{"text":"Senior Engineer\nBuild reliable APIs"}'
+Authenticated analyses are saved to Supabase. The original resume document,
+complete extracted resume text, and complete job description are not stored in
+analysis history.
+
+## Scoring
+
+The final score is:
+
+```text
+sum(component score × component weight / 100)
 ```
 
-### Deterministic ATS analysis
+Default weights are configured with:
 
-`POST /resumes/analyze` uses the same raw document body and encoded filename
-header as extraction. Supply the UTF-8 job description as URL-safe Base64 in
-`X-Job-Description-Base64`. This endpoint is local-only and does not use Groq,
-external embedding services, or persistent storage.
-The decoded job description is capped by `MAX_JOB_DESCRIPTION_CHARS` (default
-20,000). Legacy unencoded headers remain accepted for ASCII-only API clients.
-
-```powershell
-curl.exe -X POST http://127.0.0.1:8000/resumes/analyze `
-  -H "Content-Type: application/pdf" `
-  -H "X-Upload-Filename: synthetic-resume.pdf" `
-  -H "X-Job-Description: Python and SQL required. Docker preferred." `
-  --data-binary "@C:\path\to\synthetic-resume.pdf"
+```dotenv
+SEMANTIC_WEIGHT=35
+TECHNICAL_SKILLS_WEIGHT=25
+KEYWORDS_WEIGHT=15
+EXPERIENCE_RELEVANCE_WEIGHT=15
+FORMATTING_COMPLETENESS_WEIGHT=10
 ```
 
-The score is out of 100:
+Weights must be non-negative and total 100.
 
-| Component | Default weight | Formula |
-|---|---:|---|
-| Semantic similarity | 35% | Token-weighted mean of each unique JD chunk's best local-model cosine match. |
-| Technical skills | 25% | 80% required-skill coverage + 20% preferred-skill coverage. |
-| Keywords | 15% | Weighted unique JD-term coverage; recognized technical phrases have 3× weight. |
-| Experience relevance | 15% | Work/project term relevance; explicit-duration coverage is 30% only when the JD and resume both state years. |
-| Formatting/completeness | 10% | Contact, summary, education, skills, work-or-project evidence, and readability checks. |
+- **Semantic similarity** compares section-aware resume and job-description
+  chunks using the local fine-tuned model.
+- **Technical skills** measures required and preferred skill coverage.
+- **Keywords** measures filtered, weighted job-description term coverage.
+- **Experience relevance** evaluates work/project alignment and explicit
+  duration evidence where applicable.
+- **Formatting and completeness** checks contact information, standard
+  sections, work/project evidence, and readability.
 
-The weighted total is `sum(component_score × component_weight / 100)`.
-Weights are configured through `SEMANTIC_WEIGHT`, `TECHNICAL_SKILLS_WEIGHT`,
-`KEYWORDS_WEIGHT`, `EXPERIENCE_RELEVANCE_WEIGHT`, and
-`FORMATTING_COMPLETENESS_WEIGHT`; they must be non-negative and total 100.
+## API
 
-Semantic matching uses only the already-loaded local fine-tuned model at
-`models/finetuned-bert/`. Text is section-aware chunked with the model's
-384-token maximum; duplicate chunks are removed before comparison.
+Interactive OpenAPI documentation is available while the backend is running:
 
-Example response shape:
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Health
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health/live` | Process liveness |
+| `GET` | `/health/ready` | Model readiness and embedding dimension |
+
+### Authentication
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/auth/google/start` | Start Google OAuth |
+| `GET` | `/auth/google/callback` | Validate and complete OAuth |
+| `GET` | `/auth/session` | Restore an opaque browser session |
+| `POST` | `/auth/logout` | End the browser session |
+
+### Resume processing
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/resumes/extract` | Validate and extract a PDF/DOCX |
+| `POST` | `/resumes/analyze` | Run deterministic ATS analysis |
+| `POST` | `/resumes/feedback` | Analyze and generate Groq feedback |
+| `POST` | `/job-descriptions/preprocess` | Normalize job-description text |
+
+Resume endpoints accept the original PDF or DOCX bytes as the raw request body,
+not multipart form data.
+
+Required headers:
+
+- `Content-Type`: `application/pdf` or
+  `application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+- `X-Upload-Filename-Base64`: URL-safe Base64 encoded UTF-8 filename
+- `X-Job-Description-Base64`: URL-safe Base64 encoded UTF-8 job description
+  for analysis and feedback
+
+Legacy plaintext filename and job-description headers remain accepted for
+ASCII-only API clients. The encoded headers are preferred.
+
+If authentication is supplied, analysis and feedback results are persisted and
+the response includes `analysis_id`. The backend API can process an analysis
+without authentication, but the current Streamlit user experience requires
+Google sign-in.
+
+### Profile and history
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/profile` | Load the authenticated user's profile |
+| `PUT` | `/profile` | Create or update the profile |
+| `GET` | `/analyses?limit=20&offset=0` | List saved analyses |
+| `GET` | `/analyses/{analysis_id}` | Load one saved analysis |
+| `DELETE` | `/analyses/{analysis_id}` | Delete one saved analysis |
+
+These endpoints require an authenticated Supabase user. The API derives the
+user identity from the verified token/session and never trusts a client-supplied
+user ID.
+
+Error payloads use the following shape:
 
 ```json
 {
-  "filename": "synthetic-resume.pdf",
-  "document_type": "pdf",
-  "analysis": {
-    "overall_ats_score": 82.5,
-    "maximum_score": 100,
-    "methodology_version": "deterministic-ats-v1",
-    "components": {"semantic_similarity": {"score": 80, "weight": 35}},
-    "matched_skills": ["python", "sql"],
-    "missing_skills": ["docker"],
-    "areas_needing_improvement": []
+  "error": {
+    "code": "document_limit_exceeded",
+    "message": "The PDF exceeds the configured page limit."
   }
 }
 ```
 
-Scores are heuristic evidence indicators only. They are not hiring probabilities,
-do not guarantee selection, and should not be used as the sole employment decision.
-Section detection, aliases, keyword heuristics, extraction quality, and explicit
-experience statements can all affect results. Projects can satisfy the
-experience/project completeness check for freshers.
+## AI feedback
 
-### Groq feedback
+`POST /resumes/feedback` runs the unchanged deterministic analysis before
+requesting Groq feedback. Only derived scoring evidence is sent to Groq,
+including scores, matched or missing requirements, section labels, and
+controlled evidence. The original document and complete resume/job-description
+text are not sent to Groq.
 
-`POST /resumes/feedback` accepts the same raw document body and headers as
-`/resumes/analyze`. It first calculates the unchanged deterministic analysis,
-then sends only limited scoring evidence to Groq for recommendations.
+The structured response includes:
 
-Configure these server-side environment variables (never send them from a
-client):
+- `overall_feedback`
+- `strengths`
+- `missing_skills_feedback`
+- `resume_improvements`
+- `project_recommendations`
+- `action_plan`
 
-```text
-GROQ_API_KEY=...
-GROQ_MODEL=...
-GROQ_TIMEOUT_SECONDS=20
-```
+Groq output is validated before being returned. Unsupported claims, invented
+missing skills, and recommendations outside the available evidence are
+rejected. Deterministic analysis remains available when Groq is not configured.
 
-The Groq client is created once during application startup when both key and
-model are configured. It is not created per request. If configuration is absent
-or Groq fails, `/resumes/feedback` returns a structured error; `/resumes/analyze`
-continues to work without Groq.
+## Security and privacy
 
-```powershell
-curl.exe -X POST http://127.0.0.1:8000/resumes/feedback `
-  -H "Content-Type: application/pdf" `
-  -H "X-Upload-Filename: synthetic-resume.pdf" `
-  -H "X-Job-Description: Python and SQL required. Docker preferred." `
-  --data-binary "@C:\path\to\synthetic-resume.pdf"
-```
+- OAuth uses PKCE, application state, a short-lived transaction cookie, and
+  approved redirect destinations.
+- Browser sessions use an opaque `HttpOnly` cookie. Google refresh tokens are
+  retained only in FastAPI's process-local session store.
+- Expiring Supabase access tokens are refreshed under a per-session lock.
+- Resume bodies are bounded before parsing and validated by MIME type, file
+  signature, extension, PDF limits, and DOCX archive limits.
+- Uploaded files are processed in memory by application code and are not stored
+  by the application.
+- Supabase RLS restricts profile and analysis rows to their owner.
+- Analysis and feedback endpoints have a configurable process-local rate limit.
+- Frontend errors are mapped to safe messages, and resume/job-description input
+  is not rendered as unsafe HTML.
 
-The feedback payload has `overall_feedback`, `strengths`,
-`missing_skills_feedback`, `resume_improvements`, `project_recommendations`,
-and a prioritized `action_plan`. Groq output must validate against a Pydantic
-schema and is rejected when it cites unsupported evidence, invents a missing
-skill, or recommends project skills outside the documented gaps.
+The built-in OAuth/session and rate-limit stores are process-local. Run one
+FastAPI worker for the current architecture. Multiple workers or instances
+require shared session, PKCE, refresh-lock, and rate-limit infrastructure.
 
-The prompt includes deterministic scores, matched/missing skills and keywords,
-section labels, experience findings, formatting checks, and controlled evidence
-labels. It deliberately excludes contact information and full resume/JD text.
-Do not configure infrastructure to log request headers, because the job
-description is supplied in `X-Job-Description`.
-
-Typical feedback errors include `groq_not_configured` (503),
-`groq_authentication_failed` (502), `groq_rate_limited` (429), `groq_timeout`
-(504), `groq_unavailable` (503), and `invalid_feedback` (502).
-
-## Supabase authentication and analysis history
-
-Phase 5 adds optional authenticated persistence. The backend verifies a supplied
-Supabase access token with Supabase Auth's `/auth/v1/user` endpoint. It derives
-the user ID only from that verified response; request bodies and custom user-ID
-headers are never trusted.
-
-When `Authorization` is absent, `/resumes/analyze` and `/resumes/feedback`
-remain stateless. When it contains a valid bearer token, the resulting analysis
-is saved under that authenticated user and responses include `analysis_id`. An
-invalid supplied token returns `401`; it is never silently ignored.
-
-The backend uses `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and the user access
-token for every user-owned database request. This preserves PostgreSQL RLS.
-`SUPABASE_SECRET_KEY` is not used for normal CRUD and must never be exposed to
-Streamlit or other clients.
-
-### Manual database setup
-
-1. Open the Supabase project's **SQL Editor**.
-2. Run [`backend/sql/001_create_analyses_table.sql`](backend/sql/001_create_analyses_table.sql).
-3. Verify that RLS is enabled for `public.analyses` and that the three policies
-   were created.
-
-The migration creates an `analyses` table with score/evidence JSON, optional
-structured feedback, sanitized filename metadata, user ID, and timestamp. It
-does **not** store original documents, extracted resume text, JD text, contact
-information, tokens, or API keys. The migration has not been run automatically
-by this application.
-
-### Protected endpoints
-
-- `GET /analyses?limit=20&offset=0` — authenticated user's newest analyses.
-- `GET /analyses/{analysis_id}` — one authenticated user's analysis.
-- `DELETE /analyses/{analysis_id}` — deletes one authenticated user's analysis.
-
-```powershell
-curl.exe http://127.0.0.1:8000/analyses `
-  -H "Authorization: Bearer <SUPABASE_ACCESS_TOKEN>"
-```
-
-```powershell
-curl.exe -X DELETE http://127.0.0.1:8000/analyses/<ANALYSIS_UUID> `
-  -H "Authorization: Bearer <SUPABASE_ACCESS_TOKEN>"
-```
-
-RLS additionally enforces `user_id = auth.uid()` for SELECT, INSERT, and
-DELETE. The API also filters by the verified user ID so it does not reveal
-whether another user's analysis exists.
+Production requires HTTPS, `AUTH_COOKIE_SECURE=true`, approved same-origin
+redirects, and proxy/server logging policies that avoid recording authentication
+query strings, cookies, request headers, or document bodies.
 
 ## Tests
 
+Run the complete test suite:
+
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests -q
-.\.venv\Scripts\python.exe -m compileall -q backend tests
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Compile the Python source:
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q backend frontend tests
+```
+
+Check patches for whitespace errors:
+
+```powershell
+git diff --check
 ```
