@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from groq import APITimeoutError, APIConnectionError, APIStatusError, AuthenticationError, Groq, RateLimitError
 from pydantic import BaseModel, Field, ValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class FeedbackError(RuntimeError):
@@ -147,16 +150,40 @@ class GroqFeedbackService:
             if any(cls._normalize_skill(skill) not in allowed_project_skills for skill in item.skills_demonstrated):
                 raise FeedbackError("unsupported_feedback", "The AI feedback included unsupported project skills.", 502)
 
+    def _log_response_metadata(self, response: Any, finish_reason: str | None, content: str | None) -> None:
+        usage = getattr(response, "usage", None)
+        completion_details = getattr(usage, "completion_tokens_details", None)
+        logger.info(
+            "Groq feedback response metadata: model=%s finish_reason=%s "
+            "prompt_tokens=%s completion_tokens=%s reasoning_tokens=%s "
+            "content_exists=%s content_length=%s",
+            self._model,
+            finish_reason,
+            getattr(usage, "prompt_tokens", None),
+            getattr(usage, "completion_tokens", None),
+            getattr(completion_details, "reasoning_tokens", None),
+            bool(content),
+            len(content) if content else 0,
+        )
+
     def generate(self, analysis: dict[str, Any]) -> dict[str, Any]:
         payload, allowed_evidence, importance, allowed_project_skills = self._evidence(analysis)
         try:
             response = self._client.chat.completions.create(
                 model=self._model,
                 temperature=0.2,
+                max_completion_tokens=4096,
                 response_format=feedback_response_format(),
                 messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(payload)}],
             )
-            content = response.choices[0].message.content
+            choice = response.choices[0]
+            finish_reason = getattr(choice, "finish_reason", None)
+            if finish_reason == "length":
+                truncated_content = getattr(choice.message, "content", None)
+                self._log_response_metadata(response, finish_reason, truncated_content)
+                raise FeedbackError("invalid_feedback", "The AI feedback response exceeded the generation limit.", 502)
+            content = choice.message.content
+            self._log_response_metadata(response, finish_reason, content)
             if not content:
                 raise FeedbackError("invalid_feedback", "The AI feedback response was empty.", 502)
             feedback = FeedbackResponse.model_validate_json(content)
@@ -165,6 +192,15 @@ class GroqFeedbackService:
         except FeedbackError:
             raise
         except ValidationError as exc:
+            errors = [
+                {"location": ".".join(str(part) for part in error["loc"]), "type": error["type"]}
+                for error in exc.errors(include_input=False, include_url=False)
+            ]
+            logger.warning(
+                "Groq feedback schema validation failed: model=%s errors=%s",
+                self._model,
+                errors,
+            )
             raise FeedbackError("invalid_feedback", "The AI feedback response did not match the required format.", 502) from exc
         except json.JSONDecodeError as exc:
             raise FeedbackError("invalid_feedback", "The AI feedback response was not valid JSON.", 502) from exc
@@ -177,4 +213,9 @@ class GroqFeedbackService:
         except (APIConnectionError, APIStatusError) as exc:
             raise FeedbackError("groq_unavailable", "Groq feedback is currently unavailable.", 503) from exc
         except Exception as exc:
+            logger.exception(
+                "Unexpected Groq feedback failure: model=%s exception_type=%s",
+                self._model,
+                type(exc).__name__,
+            )
             raise FeedbackError("groq_unavailable", "Groq feedback is currently unavailable.", 503) from exc

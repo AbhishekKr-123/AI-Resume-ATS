@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <style>
+      .title { font: 700 34px 'Arial', sans-serif; fill: #0f172a; }
+      .subtitle { font: 600 16px 'Arial', sans-serif; fill: #475569; letter-spacing: 1.2px; }
+      .section { font: 700 18px 'Arial', sans-serif; fill: #ffffff; letter-spacing: .6px; }
+      .box-title { font: 700 17px 'Arial', sans-serif; fill: #0f172a; }
+      .box-text { font: 400 14px 'Arial', sans-serif; fill: #334155; }
+      .small { font: 400 12px 'Arial', sans-serif; fill: #475569; }
+      .tiny { font: 600 11px 'Arial', sans-serif; fill: #334155; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 2; rx: 18; }
+      .box { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.5; rx: 10; }
+      .bluebox { fill: #eff6ff; stroke: #3b82f6; stroke-width: 1.8; rx: 10; }
+      .purplebox { fill: #f5f3ff; stroke: #8b5cf6; stroke-width: 1.8; rx: 10; }
+      .greenbox { fill: #ecfdf5; stroke: #10b981; stroke-width: 1.8; rx: 10; }
+      .amberbox { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.8; rx: 10; }
+      .flow { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#arrow-blue); }
+      .auth { fill: none; stroke: #7c3aed; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#arrow-purple); }
+      .optional { fill: none; stroke: #059669; stroke-width: 3; stroke-dasharray: 3 7; marker-end: url(#arrow-green); }
+      .internal { fill: none; stroke: #64748b; stroke-width: 2; marker-end: url(#arrow-gray); }
+    </style>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="1920" height="1080" fill="#ffffff"/>
+  <text x="960" y="52" text-anchor="middle" class="title">Selected System Architecture – AI Resume ATS</text>
+  <text x="960" y="80" text-anchor="middle" class="subtitle">MODULAR STREAMLIT FRONTEND • FASTAPI BACKEND • LOCAL ATS/ML • SUPABASE • OPTIONAL GROQ</text>
+
+  <!-- User layer -->
+  <rect x="30" y="120" width="210" height="790" class="panel"/>
+  <rect x="30" y="120" width="210" height="46" rx="18" fill="#1e3a8a"/>
+  <text x="135" y="150" text-anchor="middle" class="section">USER LAYER</text>
+  <circle cx="135" cy="302" r="48" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+  <circle cx="135" cy="285" r="15" fill="#2563eb"/>
+  <path d="M102 335 Q135 303 168 335" fill="#2563eb"/>
+  <rect x="66" y="377" width="138" height="104" class="bluebox"/>
+  <rect x="82" y="393" width="106" height="66" rx="4" fill="#ffffff" stroke="#2563eb" stroke-width="2"/>
+  <line x1="73" y1="468" x2="197" y2="468" stroke="#2563eb" stroke-width="3"/>
+  <text x="135" y="517" text-anchor="middle" class="box-title">Applicant</text>
+  <text x="135" y="540" text-anchor="middle" class="box-text">Web Browser</text>
+  <rect x="55" y="610" width="160" height="104" class="box"/>
+  <text x="135" y="642" text-anchor="middle" class="box-title">Inputs</text>
+  <text x="135" y="669" text-anchor="middle" class="box-text">PDF / DOCX Resume</text>
+  <text x="135" y="692" text-anchor="middle" class="box-text">Job Description</text>
+  <rect x="55" y="745" width="160" height="98" class="box"/>
+  <text x="135" y="776" text-anchor="middle" class="box-title">Outputs</text>
+  <text x="135" y="803" text-anchor="middle" class="box-text">Scores &amp; Evidence</text>
+  <text x="135" y="826" text-anchor="middle" class="box-text">Actionable Guidance</text>
+
+  <!-- Presentation layer -->
+  <rect x="280" y="120" width="350" height="790" class="panel"/>
+  <rect x="280" y="120" width="350" height="46" rx="18" fill="#1d4ed8"/>
+  <text x="455" y="150" text-anchor="middle" class="section">PRESENTATION – STREAMLIT</text>
+  <rect x="310" y="190" width="290" height="62" class="bluebox"/>
+  <text x="455" y="217" text-anchor="middle" class="box-title">Public Landing Page</text>
+  <text x="455" y="238" text-anchor="middle" class="small">Google-only sign-in</text>
+  <rect x="310" y="278" width="290" height="64" class="bluebox"/>
+  <text x="455" y="305" text-anchor="middle" class="box-title">Custom AI Resume ATS Sidebar</text>
+  <text x="455" y="327" text-anchor="middle" class="small">Query-parameter routing</text>
+
+  <rect x="310" y="370" width="132" height="54" class="box"/>
+  <rect x="458" y="370" width="142" height="54" class="box"/>
+  <rect x="310" y="440" width="132" height="54" class="box"/>
+  <rect x="458" y="440" width="142" height="54" class="box"/>
+  <text x="376" y="403" text-anchor="middle" class="box-title">Dashboard</text>
+  <text x="529" y="403" text-anchor="middle" class="box-title">Analyze Resume</text>
+  <text x="376" y="473" text-anchor="middle" class="box-title">History</text>
+  <text x="529" y="473" text-anchor="middle" class="box-title">Profile</text>
+
+  <rect x="310" y="535" width="290" height="58" class="box"/>
+  <text x="455" y="570" text-anchor="middle" class="box-title">Reusable UI Components</text>
+  <rect x="310" y="615" width="290" height="58" class="box"/>
+  <text x="455" y="650" text-anchor="middle" class="box-title">Frontend Services &amp; API Client</text>
+  <rect x="310" y="695" width="290" height="76" class="box"/>
+  <text x="455" y="726" text-anchor="middle" class="box-title">Utilities &amp; Session State</text>
+  <text x="455" y="749" text-anchor="middle" class="small">Validation • Formatting • Assets</text>
+  <rect x="325" y="815" width="260" height="48" rx="24" fill="#dbeafe"/>
+  <text x="455" y="845" text-anchor="middle" class="box-text">Single entry point: frontend/app.py</text>
+
+  <!-- Application layer -->
+  <rect x="680" y="120" width="330" height="790" class="panel"/>
+  <rect x="680" y="120" width="330" height="46" rx="18" fill="#4338ca"/>
+  <text x="845" y="150" text-anchor="middle" class="section">APPLICATION – FASTAPI</text>
+  <rect x="710" y="195" width="270" height="64" class="purplebox"/>
+  <text x="845" y="222" text-anchor="middle" class="box-title">REST API &amp; Validation</text>
+  <text x="845" y="244" text-anchor="middle" class="small">Typed contracts • safe errors</text>
+  <rect x="710" y="290" width="270" height="62" class="purplebox"/>
+  <text x="845" y="327" text-anchor="middle" class="box-title">Google OAuth / PKCE</text>
+  <rect x="710" y="382" width="270" height="62" class="purplebox"/>
+  <text x="845" y="419" text-anchor="middle" class="box-title">Opaque Session Management</text>
+  <rect x="710" y="474" width="270" height="62" class="purplebox"/>
+  <text x="845" y="511" text-anchor="middle" class="box-title">Rate Limiting &amp; Safe Errors</text>
+  <rect x="710" y="566" width="270" height="62" class="purplebox"/>
+  <text x="845" y="603" text-anchor="middle" class="box-title">Profile &amp; History Services</text>
+  <rect x="710" y="660" width="270" height="110" class="box"/>
+  <text x="845" y="690" text-anchor="middle" class="box-title">API Contracts</text>
+  <text x="845" y="718" text-anchor="middle" class="box-text">Raw PDF/DOCX body</text>
+  <text x="845" y="741" text-anchor="middle" class="box-text">Base64 UTF-8 metadata</text>
+  <text x="845" y="764" text-anchor="middle" class="box-text">Authenticated persistence</text>
+  <rect x="720" y="815" width="250" height="48" rx="24" fill="#ede9fe"/>
+  <text x="845" y="845" text-anchor="middle" class="box-text">One worker in current design</text>
+
+  <!-- Analysis layer -->
+  <rect x="1060" y="120" width="440" height="790" class="panel"/>
+  <rect x="1060" y="120" width="440" height="46" rx="18" fill="#0369a1"/>
+  <text x="1280" y="150" text-anchor="middle" class="section">ANALYSIS – LOCAL PROCESSING</text>
+  <rect x="1100" y="190" width="360" height="58" class="bluebox"/>
+  <text x="1280" y="225" text-anchor="middle" class="box-title">Bounded PDF/DOCX Validation</text>
+  <path d="M1280 248 L1280 274" class="internal"/>
+  <rect x="1100" y="278" width="360" height="58" class="bluebox"/>
+  <text x="1280" y="313" text-anchor="middle" class="box-title">Text Extraction &amp; Section Detection</text>
+  <path d="M1280 336 L1280 362" class="internal"/>
+  <rect x="1100" y="366" width="360" height="66" class="bluebox"/>
+  <text x="1280" y="394" text-anchor="middle" class="box-title">Local Fine-Tuned BERT Embeddings</text>
+  <text x="1280" y="416" text-anchor="middle" class="small">Section-aware chunks • cosine similarity</text>
+  <path d="M1280 432 L1280 458" class="internal"/>
+  <rect x="1100" y="462" width="360" height="66" class="bluebox"/>
+  <text x="1280" y="490" text-anchor="middle" class="box-title">Five-Part Deterministic ATS Scoring</text>
+  <text x="1280" y="512" text-anchor="middle" class="small">Weighted total out of 100</text>
+
+  <rect x="1090" y="558" width="116" height="58" class="box"/>
+  <rect x="1218" y="558" width="116" height="58" class="box"/>
+  <rect x="1346" y="558" width="116" height="58" class="box"/>
+  <text x="1148" y="582" text-anchor="middle" class="tiny">Semantic</text>
+  <text x="1148" y="602" text-anchor="middle" class="box-title">35%</text>
+  <text x="1276" y="582" text-anchor="middle" class="tiny">Tech Skills</text>
+  <text x="1276" y="602" text-anchor="middle" class="box-title">25%</text>
+  <text x="1404" y="582" text-anchor="middle" class="tiny">Keywords</text>
+  <text x="1404" y="602" text-anchor="middle" class="box-title">15%</text>
+  <rect x="1154" y="630" width="116" height="58" class="box"/>
+  <rect x="1282" y="630" width="116" height="58" class="box"/>
+  <text x="1212" y="654" text-anchor="middle" class="tiny">Experience</text>
+  <text x="1212" y="674" text-anchor="middle" class="box-title">15%</text>
+  <text x="1340" y="654" text-anchor="middle" class="tiny">Formatting</text>
+  <text x="1340" y="674" text-anchor="middle" class="box-title">10%</text>
+
+  <path d="M1280 688 L1280 722" class="internal"/>
+  <rect x="1100" y="726" width="360" height="98" class="greenbox"/>
+  <text x="1280" y="756" text-anchor="middle" class="box-title">Derived Analysis Results</text>
+  <text x="1280" y="783" text-anchor="middle" class="box-text">Scores • Matches • Missing Requirements</text>
+  <text x="1280" y="806" text-anchor="middle" class="box-text">Evidence • Improvement Areas</text>
+  <rect x="1160" y="843" width="240" height="36" rx="18" fill="#e0f2fe"/>
+  <text x="1280" y="866" text-anchor="middle" class="small">Local deterministic core</text>
+
+  <!-- External services -->
+  <rect x="1550" y="120" width="340" height="790" class="panel"/>
+  <rect x="1550" y="120" width="340" height="46" rx="18" fill="#047857"/>
+  <text x="1720" y="150" text-anchor="middle" class="section">EXTERNAL SERVICES</text>
+
+  <rect x="1580" y="190" width="280" height="190" class="greenbox"/>
+  <text x="1720" y="220" text-anchor="middle" class="subtitle">OPTIONAL AI SERVICE</text>
+  <path d="M1660 275 C1660 250 1690 240 1707 258 C1722 228 1768 240 1765 273 C1790 277 1790 315 1763 318 H1660 C1628 315 1628 280 1660 275Z" fill="#d1fae5" stroke="#059669" stroke-width="2"/>
+  <text x="1720" y="292" text-anchor="middle" class="box-title">Groq API</text>
+  <text x="1720" y="339" text-anchor="middle" class="box-text">Structured Feedback</text>
+  <text x="1720" y="361" text-anchor="middle" class="box-text">&amp; Prioritized Action Plan</text>
+
+  <rect x="1580" y="420" width="280" height="420" class="purplebox"/>
+  <text x="1720" y="451" text-anchor="middle" class="subtitle">AUTHENTICATION &amp; DATA</text>
+  <ellipse cx="1720" cy="506" rx="86" ry="28" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <rect x="1634" y="506" width="172" height="45" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <ellipse cx="1720" cy="551" rx="86" ry="28" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="1720" y="535" text-anchor="middle" class="box-title">Supabase</text>
+  <rect x="1610" y="596" width="220" height="60" class="box"/>
+  <text x="1720" y="622" text-anchor="middle" class="box-title">Google Identity</text>
+  <text x="1720" y="644" text-anchor="middle" class="small">Supabase Auth</text>
+  <rect x="1610" y="681" width="220" height="52" class="box"/>
+  <text x="1720" y="713" text-anchor="middle" class="box-title">Analyses Table</text>
+  <rect x="1610" y="747" width="220" height="52" class="box"/>
+  <text x="1720" y="779" text-anchor="middle" class="box-title">Profiles Table</text>
+  <rect x="1640" y="812" width="160" height="34" rx="17" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="1720" y="834" text-anchor="middle" class="tiny">Row-Level Security</text>
+
+  <!-- Cross-layer flows -->
+  <path d="M240 420 L278 420" class="flow"/>
+  <text x="259" y="408" text-anchor="middle" class="tiny">HTTPS</text>
+  <path d="M630 405 L678 405" class="flow"/>
+  <text x="654" y="385" text-anchor="middle" class="tiny">API</text>
+  <path d="M1010 430 L1058 430" class="flow"/>
+  <path d="M1460 780 C1500 780 1515 780 1548 780" class="flow"/>
+  <path d="M1460 746 C1510 700 1515 324 1578 300" class="optional"/>
+  <text x="1518" y="570" text-anchor="middle" class="tiny" transform="rotate(-90 1518 570)">Derived evidence only</text>
+  <path d="M980 320 C1230 90 1490 90 1610 620" class="auth"/>
+  <text x="1310" y="106" text-anchor="middle" class="tiny">OAuth / identity flow</text>
+  <path d="M1580 706 C1440 706 1180 900 1010 598" class="flow"/>
+  <text x="1460" y="875" text-anchor="middle" class="tiny">User-owned persistence</text>
+  <path d="M710 413 C650 413 650 510 630 510" class="auth"/>
+  <text x="650" y="478" text-anchor="middle" class="tiny">HttpOnly</text>
+  <text x="650" y="493" text-anchor="middle" class="tiny">cookie</text>
+
+  <!-- Security banner -->
+  <rect x="30" y="942" width="1860" height="72" rx="14" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="960" y="970" text-anchor="middle" class="box-title">SECURITY &amp; PRIVACY BOUNDARY</text>
+  <text x="960" y="996" text-anchor="middle" class="box-text">PKCE • OAuth state validation • HttpOnly cookie • CSRF-protected logout • bounded in-memory processing • user-owned data protected by RLS</text>
+
+  <!-- Legend -->
+  <line x1="530" y1="1045" x2="585" y2="1045" class="flow"/>
+  <text x="598" y="1050" class="small">Application data</text>
+  <line x1="795" y1="1045" x2="850" y2="1045" class="auth"/>
+  <text x="863" y="1050" class="small">OAuth / authentication</text>
+  <line x1="1085" y1="1045" x2="1140" y2="1045" class="optional"/>
+  <text x="1153" y="1050" class="small">Optional AI feedback</text>
+</svg>

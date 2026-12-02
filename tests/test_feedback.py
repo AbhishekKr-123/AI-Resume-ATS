@@ -5,12 +5,14 @@ import base64
 
 import httpx
 import json
+import logging
 import pytest
+from unittest.mock import patch
 from docx import Document
 from fastapi.testclient import TestClient
 from groq import APIConnectionError, APITimeoutError, AuthenticationError, RateLimitError
 
-from backend.app.feedback_service import FeedbackError, GroqFeedbackService, feedback_response_format
+from backend.app.feedback_service import FeedbackError, FeedbackResponse, GroqFeedbackService, feedback_response_format
 from backend.app.main import create_app
 from backend.app.scoring.ats_scorer import ATSScorer
 from backend.app.text_processing import detect_resume_sections
@@ -46,20 +48,40 @@ def analysis(service) -> dict:
 
 
 class FakeCompletions:
-    def __init__(self, outcome): self.outcome = outcome; self.calls = []
+    def __init__(self, outcome, finish_reason="stop", usage=None):
+        self.outcome = outcome
+        self.finish_reason = finish_reason
+        self.usage = usage or SimpleNamespace(
+            prompt_tokens=1200,
+            completion_tokens=1400,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=600),
+        )
+        self.calls = []
+
     def create(self, **kwargs):
         self.calls.append(kwargs)
         if isinstance(self.outcome, Exception): raise self.outcome
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.outcome))])
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason=self.finish_reason,
+                    message=SimpleNamespace(content=self.outcome),
+                )
+            ],
+            usage=self.usage,
+        )
 
 
 class FakeClient:
-    def __init__(self, outcome): self.chat = SimpleNamespace(completions=FakeCompletions(outcome))
+    def __init__(self, outcome, finish_reason="stop", usage=None):
+        self.chat = SimpleNamespace(
+            completions=FakeCompletions(outcome, finish_reason, usage)
+        )
 
 
-def feedback_service(outcome):
+def feedback_service(outcome, finish_reason="stop", usage=None):
     service = GroqFeedbackService("synthetic-key", "synthetic-model", 1)
-    service._client = FakeClient(outcome)
+    service._client = FakeClient(outcome, finish_reason, usage)
     return service
 
 
@@ -83,6 +105,79 @@ def test_valid_feedback_is_schema_validated_and_grounded(loaded_model_service):
     }
     request_payload = json.loads(service._client.chat.completions.calls[0]["messages"][1]["content"])
     assert {"python", "sql", "aws", "docker"} <= set(request_payload["allowed_project_skills"])
+    assert service._client.chat.completions.calls[0]["max_completion_tokens"] == 4096
+
+
+def test_length_finish_reason_is_rejected_before_pydantic_validation(loaded_model_service):
+    service = feedback_service(
+        '{"incomplete":',
+        finish_reason="length",
+        usage=SimpleNamespace(
+            prompt_tokens=1514,
+            completion_tokens=2048,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=737),
+        ),
+    )
+    with patch.object(FeedbackResponse, "model_validate_json") as validate:
+        with pytest.raises(FeedbackError) as caught:
+            service.generate(analysis(loaded_model_service))
+    assert caught.value.code == "invalid_feedback"
+    assert caught.value.status_code == 502
+    assert "generation limit" in caught.value.message
+    validate.assert_not_called()
+
+
+def test_response_above_previous_completion_limit_uses_new_budget(loaded_model_service):
+    service = feedback_service(
+        valid_feedback(),
+        usage=SimpleNamespace(
+            prompt_tokens=1412,
+            completion_tokens=2797,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=1473),
+        ),
+    )
+    feedback = service.generate(analysis(loaded_model_service))
+    call = service._client.chat.completions.calls[0]
+    assert call["max_completion_tokens"] == 4096
+    assert feedback["action_plan"]["high_priority"]
+
+
+def test_feedback_logs_only_sanitized_response_metadata(loaded_model_service, caplog):
+    sensitive_content = "PRIVATE RESUME CONTENT AND GENERATED FEEDBACK"
+    service = feedback_service(
+        sensitive_content,
+        finish_reason="length",
+        usage=SimpleNamespace(
+            prompt_tokens=1514,
+            completion_tokens=2048,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=737),
+        ),
+    )
+    with caplog.at_level(logging.INFO, logger="backend.app.feedback_service"):
+        with pytest.raises(FeedbackError):
+            service.generate(analysis(loaded_model_service))
+    assert "model=synthetic-model" in caplog.text
+    assert "finish_reason=length" in caplog.text
+    assert "prompt_tokens=1514" in caplog.text
+    assert "completion_tokens=2048" in caplog.text
+    assert "reasoning_tokens=737" in caplog.text
+    assert "content_exists=True" in caplog.text
+    assert f"content_length={len(sensitive_content)}" in caplog.text
+    assert sensitive_content not in caplog.text
+    assert "synthetic-key" not in caplog.text
+
+
+def test_schema_validation_logs_safe_error_locations_and_types(loaded_model_service, caplog):
+    sensitive_content = '{"overall_feedback":"PRIVATE GENERATED TEXT"}'
+    service = feedback_service(sensitive_content)
+    with caplog.at_level(logging.WARNING, logger="backend.app.feedback_service"):
+        with pytest.raises(FeedbackError) as caught:
+            service.generate(analysis(loaded_model_service))
+    assert caught.value.code == "invalid_feedback"
+    assert "missing_skills_feedback" in caplog.text
+    assert "'type': 'missing'" in caplog.text
+    assert sensitive_content not in caplog.text
+    assert "PRIVATE GENERATED TEXT" not in caplog.text
 
 
 @pytest.mark.parametrize("outcome", ["not json", "{}"])
